@@ -1,0 +1,20 @@
+{
+  "name": "codedoom",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "server",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:server": "bun run --filter @codedoom/server dev",
+    "dev:mobile": "cd apps/mobile && bun run dev",
+    "db:generate": "cd server && bun run db:generate",
+    "db:push": "cd server && bun run db:push",
+    "db:migrate": "cd server && bun run db:migrate",
+    "db:studio": "cd server && bun run db:studio"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

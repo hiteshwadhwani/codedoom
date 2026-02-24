@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// User — GitHub authenticated user
+// ============================================
+model User {
+  id            String   @id @default(cuid())
+  githubId      Int      @unique
+  username      String   @unique
+  displayName   String?
+  email         String?
+  avatarUrl     String?
+  accessToken   String   // encrypted GitHub access token
+  createdAt     DateTime @default(now())
+  lastActiveAt  DateTime @default(now())
+
+  repos         Repo[]
+  suggestions   Suggestion[]
+  interactions  Interaction[]
+  streak        Streak?
+  badges        Badge[]
+
+  @@map("users")
+}
+
+// ============================================
+// Repo — GitHub repository linked to a user
+// ============================================
+model Repo {
+  id              String    @id @default(cuid())
+  userId          String
+  githubRepoId    Int
+  fullName        String    // e.g. "username/repo-name"
+  defaultBranch   String    @default("main")
+  primaryLanguage String?
+  description     String?
+  starCount       Int       @default(0)
+  active          Boolean   @default(false) // scanning enabled
+  lastScannedAt   DateTime?
+  createdAt       DateTime  @default(now())
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  suggestions     Suggestion[]
+
+  @@unique([userId, githubRepoId])
+  @@map("repos")
+}
+
+// ============================================
+// Suggestion — AI-generated code improvement
+// ============================================
+model Suggestion {
+  id            String           @id @default(cuid())
+  userId        String
+  repoId        String
+  type          SuggestionType
+  status        SuggestionStatus @default(PENDING)
+  title         String
+  description   String           @db.Text
+  filePath      String
+  originalCode  String           @db.Text
+  suggestedCode String           @db.Text
+  confidence    Float            // 0-1
+  impact        Int              // 1-5
+  difficulty    Int              // 1-5
+  feedScore     Float            @default(0)
+  prUrl         String?
+  prNumber      Int?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repo          Repo             @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  interactions  Interaction[]
+  chatMessages  ChatMessage[]
+
+  @@index([userId, status, feedScore])
+  @@index([repoId])
+  @@map("suggestions")
+}
+
+// ============================================
+// Interaction — User action on a suggestion
+// ============================================
+model Interaction {
+  id           String          @id @default(cuid())
+  userId       String
+  suggestionId String
+  type         InteractionType
+  durationMs   Int?
+  createdAt    DateTime        @default(now())
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  suggestion   Suggestion      @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([suggestionId])
+  @@map("interactions")
+}
+
+// ============================================
+// ChatMessage — Refinement conversation
+// ============================================
+model ChatMessage {
+  id           String     @id @default(cuid())
+  suggestionId String
+  role         ChatRole
+  content      String     @db.Text
+  createdAt    DateTime   @default(now())
+
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+
+  @@index([suggestionId])
+  @@map("chat_messages")
+}
+
+// ============================================
+// Streak — User engagement tracking (1:1)
+// ============================================
+model Streak {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  currentStreak  Int       @default(0)
+  longestStreak  Int       @default(0)
+  lastActiveDate DateTime?
+  totalApplied   Int       @default(0)
+  totalDismissed Int       @default(0)
+  totalViewed    Int       @default(0)
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("streaks")
+}
+
+// ============================================
+// Badge — Earned achievement
+// ============================================
+model Badge {
+  id        String    @id @default(cuid())
+  userId    String
+  badgeType BadgeType
+  earnedAt  DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeType])
+  @@map("badges")
+}
+
+// ============================================
+// Enums
+// ============================================
+enum SuggestionType {
+  BUG_FIX
+  SECURITY
+  PERFORMANCE
+  REFACTOR
+  STYLE
+  MODERNIZE
+  CHAOS
+}
+
+enum SuggestionStatus {
+  PENDING
+  APPLIED
+  DISMISSED
+  CHATTING
+  STALE
+}
+
+enum InteractionType {
+  VIEW
+  APPLY
+  DISMISS
+  CHAT
+  SHARE
+  LONG_VIEW
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+enum BadgeType {
+  FIRST_BLOOD
+  BUG_SLAYER_1
+  BUG_SLAYER_2
+  BUG_SLAYER_3
+  BUG_SLAYER_4
+  BUG_SLAYER_5
+  WEEK_WARRIOR
+  MONTHLY_MENACE
+  SPEED_DEMON
+  DOOM_VETERAN
+  INFLUENCER
+  CHAOS_SURVIVOR
+}
